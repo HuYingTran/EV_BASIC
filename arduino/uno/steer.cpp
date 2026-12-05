@@ -41,13 +41,25 @@ void steerBegin() {
   TCCR1B = (TCCR1B & ~_BV(WGM13)) | _BV(WGM12);
 }
 
-void steerUpdate(int16_t cmd, bool release) {
+void steerUpdate(int16_t cmd, bool release, bool manual) {
   if (release) {
     writeMotor(0);  // nhả, không ghì vào cữ; giữ nguyên trạng thái đích
     return;
   }
 
-  // Lệnh -> 1 trong 3 đích: hết phải (+1) / giữa (0) / hết trái (-1)
+  if (manual) {
+    // LÁI TAY (jog): còn lệnh thì quay về hướng đó, hết lệnh thì dừng tại chỗ (giữ góc bằng ma sát).
+    // Web phát xung 0,5 s mỗi lần bấm -> động cơ quay ~0,5 s; về giữa bằng cách bấm nút ngược lại.
+    tgtState = 0;  // xóa trạng thái điều khiển vị trí để lần sau vào TỰ HÀNH bắt đầu sạch (giả định đã ở giữa)
+    fromSide = 0;
+    elapsed = 0;
+    const int16_t duty = cmd > STEER_CMD_THRESH ? (int16_t)STEER_PWM_PCT
+                       : (cmd < -(int16_t)STEER_CMD_THRESH ? -(int16_t)STEER_PWM_PCT : 0);
+    writeMotor((int16_t)(duty * 2.55f));
+    return;
+  }
+
+  // TỰ HÀNH — điều khiển VỊ TRÍ. Lệnh -> 1 trong 3 đích: hết phải (+1) / giữa (0) / hết trái (-1)
   const int8_t tgt = cmd > STEER_CMD_THRESH ? 1 : (cmd < -(int16_t)STEER_CMD_THRESH ? -1 : 0);
   if (tgt != tgtState) {
     if (tgtState != 0) fromSide = tgtState;  // ghi nhớ phía khóa vừa rời (để biết chiều về giữa)

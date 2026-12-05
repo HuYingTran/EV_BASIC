@@ -81,6 +81,7 @@ void control(uint32_t now) {
   }
 
   int16_t v = 0, steer = 0;
+  bool manualSteer = true;  // STOP / LÁI TAY / remote ghi đè: lái kiểu jog theo lệnh
   const bool stickActive = abs(cmd.throttle) > STICK_DEADBAND || abs(cmd.steer) > STICK_DEADBAND;
   if (mode == MODE_MANUAL || (mode == MODE_AUTO && stickActive)) {
     // Remote luôn thắng lệnh tự động
@@ -91,6 +92,7 @@ void control(uint32_t now) {
     const Motion m = avoidStep(r, now);
     v = min(m.v, (int16_t)AUTO_MAX_PCT);
     steer = m.steer;
+    manualSteer = false;  // tự hành: điều khiển vị trí (đánh hết lái + tự về giữa)
     if (avoidStuck()) flags |= F_STUCK;
   }
 
@@ -102,7 +104,7 @@ void control(uint32_t now) {
 
   // Xe kiểu ô tô: 1 motor kéo 2 bánh sau + 1 motor đánh lái 2 bánh trước (độc lập, không trộn vi sai)
   driveUpdate(v, estop);
-  steerUpdate(steer, estop);  // estop -> nhả motor lái, giữ nguyên vị trí hiện tại
+  steerUpdate(steer, estop, manualSteer);  // estop -> nhả motor lái, giữ nguyên vị trí hiện tại
 }
 
 Telem buildTelem() {

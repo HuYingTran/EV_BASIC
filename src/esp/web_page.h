@@ -53,10 +53,10 @@ input[type=range]{width:100%}
   <button id="rev" class="big">▼ LÙI</button>
  </div>
 </div>
-<div class="card"><div class="lbl">Động cơ LÁI (2 bánh trước)</div>
+<div class="card"><div class="lbl">Động cơ LÁI (2 bánh trước) — mỗi lần bấm quay 0,5 s; GIỮA để trả về giữa</div>
  <div class="steerbtns">
   <button id="sl" class="big">◀ TRÁI</button>
-  <button id="sc" class="big on">GIỮA</button>
+  <button id="sc" class="big">GIỮA</button>
   <button id="sr" class="big">PHẢI ▶</button>
  </div>
 </div>
@@ -81,10 +81,10 @@ setInterval(()=>{
  if(ws.readyState===1)ws.send(`C,${mode},${thr},${st},${vmax},${es}`);
  if(Date.now()-last>1000){$('lk').textContent='Mất WiFi';$('warn').textContent='Mất kết nối với xe';$('warn').style.background='var(--warn)'}
 },100);
-function setMode(m){mode=m;thr=0;setSteer(0,$('sc'));if(m===0){es=0;$('es').classList.remove('on')}paint()}
+function setMode(m){mode=m;thr=0;steerStop();if(m===0){es=0;$('es').classList.remove('on')}paint()}
 function paint(){$('b1').classList.toggle('on',mode===1);$('b2').classList.toggle('on',mode===2)}
 $('vm').oninput=e=>{vmax=+e.target.value;$('vmv').textContent=vmax};
-$('es').onclick=()=>{es=es?0:1;$('es').classList.toggle('on',!!es);if(es){mode=0;thr=0;setSteer(0,$('sc'))}paint()};
+$('es').onclick=()=>{es=es?0:1;$('es').classList.toggle('on',!!es);if(es){mode=0;thr=0;steerStop()}paint()};
 function bar(k,d){
  $('d'+k).textContent=d>=4000?'>4000':d;
  const b=$('b'+k);b.style.height=Math.max(4,Math.min(d,2000)/2000*80)+'px';
@@ -108,9 +108,12 @@ function hold(btn,val){
  btn.addEventListener('pointercancel',up);
 }
 hold($('fwd'),100);hold($('rev'),-100);
-// Motor LÁI: 3 vị trí chốt (trái / giữa / phải), bấm là giữ nguyên tới khi chọn nút khác
-function setSteer(v,btn){st=v;[$('sl'),$('sc'),$('sr')].forEach(b=>b.classList.remove('on'));btn.classList.add('on')}
-$('sl').onclick=()=>setSteer(-100,$('sl'));
-$('sc').onclick=()=>setSteer(0,$('sc'));
-$('sr').onclick=()=>setSteer(100,$('sr'));
+// Motor LÁI (lái tay): mỗi lần bấm phát xung 0,5 s để động cơ lái quay ~0,5 s theo hướng đó.
+// Về giữa: bấm GIỮA, mỗi lần "trả" 0,5 s ngược lại (net = số nấc đang lệch, dương = phải).
+const JOG=500;let net=0,jogT=null;
+function jog(dir){st=dir*100;clearTimeout(jogT);jogT=setTimeout(()=>{st=0},JOG)}
+function steerStop(){st=0;net=0;clearTimeout(jogT)}
+$('sl').onclick=()=>{jog(-1);net=Math.max(net-1,-4)};
+$('sr').onclick=()=>{jog(1);net=Math.min(net+1,4)};
+$('sc').onclick=()=>{if(net){const d=net>0?-1:1;jog(d);net+=d}};
 </script></body></html>)HTML";

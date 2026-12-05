@@ -189,8 +189,8 @@ Muốn xem log UART của một chip: dùng DIP nạp của chip đó và chạy
 
 - **DỪNG**: dừng có kiểm soát; đồng thời mở khóa sau sự cố.
 - **LÁI TAY**: hai cụm nút tách riêng cho hai động cơ (thay remote). Cụm **KÉO**: giữ **TIẾN**/**LÙI** thì chạy,
-  nhả tay là dừng (dead-man); cụm **LÁI**: ba nút **TRÁI / GIỮA / PHẢI** chốt vị trí (đúng cơ cấu lái 3 vị trí).
-  Lớp an toàn vẫn chạy: không cho tiến khi vật cản ≤ 0,4 m.
+  nhả tay là dừng (dead-man). Cụm **LÁI** kiểu nhấp (jog): mỗi lần bấm **TRÁI**/**PHẢI** động cơ lái quay ~**0,5 s**
+  theo hướng đó; bấm **GIỮA** để "trả" từng 0,5 s về giữa. Lớp an toàn vẫn chạy: không cho tiến khi vật cản ≤ 0,4 m.
 - **TỰ HÀNH**: lệnh 36 % (~0,53 m/s). Đi thẳng, đánh lái né về bên trống hơn khi có vật bên hông. Khi phía trước
   bị chặn thì chạy một **chuỗi né cố định**: ① đánh **hết lái TRÁI + lùi** (2 s) → ② đánh **hết lái PHẢI + tiến**
   cho tới khi cả ba hướng thoáng; lặp lại quá 3 lần không thoát thì dừng và báo **KẸT**. Chạm nút trong lúc tự
