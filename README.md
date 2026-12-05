@@ -191,10 +191,10 @@ Muốn xem log UART của một chip: dùng DIP nạp của chip đó và chạy
 - **LÁI TAY**: hai cụm nút tách riêng cho hai động cơ (thay remote). Cụm **KÉO**: giữ **TIẾN**/**LÙI** thì chạy,
   nhả tay là dừng (dead-man); cụm **LÁI**: ba nút **TRÁI / GIỮA / PHẢI** chốt vị trí (đúng cơ cấu lái 3 vị trí).
   Lớp an toàn vẫn chạy: không cho tiến khi vật cản ≤ 0,4 m.
-- **TỰ HÀNH**: lệnh 36 % (~0,53 m/s). Đi thẳng, đánh lái né khi có vật bên hông. Xe **không quay tại chỗ được**
-  nên khi phía trước bị chặn thì **lùi lấy chỗ (29 % trong 2 s) rồi vừa tiến chậm vừa đánh hết lái** về phía
-  trống hơn (kiểu quay đầu nhiều lượt); thử 3 lần không thoát thì dừng và báo **KẸT**. Chạm joystick trong lúc
-  tự hành thì remote ghi đè ngay.
+- **TỰ HÀNH**: lệnh 36 % (~0,53 m/s). Đi thẳng, đánh lái né về bên trống hơn khi có vật bên hông. Khi phía trước
+  bị chặn thì chạy một **chuỗi né cố định**: ① đánh **hết lái TRÁI + lùi** (2 s) → ② đánh **hết lái PHẢI + tiến**
+  cho tới khi cả ba hướng thoáng; lặp lại quá 3 lần không thoát thì dừng và báo **KẸT**. Chạm nút trong lúc tự
+  hành thì remote ghi đè ngay.
 - **DỪNG KHẨN CẤP** (nút trên web) hoặc mất liên lạc > 300 ms: xe hãm và **khóa**;
   phải bấm DỪNG rồi chọn lại chế độ mới chạy tiếp.
 
@@ -228,7 +228,7 @@ include/protocol.h     Khung UART dùng chung 2 chip (0xAA, LEN, TYPE, PAYLOAD, 
 src/uno/config.h       Gán chân GPIO và mọi tham số
 src/uno/main.cpp       Vòng 20 ms: ưu tiên an toàn -> chế độ -> giới hạn tốc độ -> tách lệnh KÉO và LÁI
 src/uno/sensors.cpp    US-100 qua ngắt PCINT (không chặn), lọc trung vị; VL53L0X đọc không chặn; pin
-src/uno/avoid.cpp      Thuật toán tránh vật cản 3 sector kiểu ô tô (máy trạng thái Cruise/Backup/Pull/Stuck)
+src/uno/avoid.cpp      Tránh vật cản 3 sector kiểu ô tô, chuỗi né cố định (máy trạng thái Cruise/BackLeft/FwdRight/Stuck)
 src/uno/drive.cpp      Motor KÉO qua BTS7960 #1 (PWM ở RPWM/LPWM), bù vùng chết, ước lượng tốc độ, hãm
 src/uno/steer.cpp      Motor LÁI qua BTS7960 #2, bang-bang 3 vị trí tới cữ cơ khí, ước lượng vị trí theo thời gian
 src/esp/main.cpp       WiFi AP, HTTP, WebSocket, cầu nối UART, watchdog trình duyệt 500 ms

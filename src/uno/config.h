@@ -44,10 +44,11 @@ constexpr uint8_t STICK_DEADBAND = 8;       // %, dưới ngưỡng coi như kh�
 // Không có cảm biến góc: ước lượng vị trí bằng thời gian, tới cữ cơ khí thì bão hòa (tự hiệu chỉnh ở hai đầu).
 // Căn thẳng bánh trước trước khi cấp nguồn (firmware giả định khởi động ở vị trí GIỮA).
 constexpr uint8_t STEER_CMD_THRESH = 25;  // |steer| dưới ngưỡng này coi như lệnh về GIỮA
-constexpr uint8_t STEER_PWM_PCT = 80;     // duty khi đang xoay cơ cấu lái
+constexpr uint8_t STEER_PWM_PCT = 80;     // duty khi đang xoay cơ cấu lái về phía cữ
 constexpr uint8_t STEER_HOLD_PCT = 20;    // duty ghì ép vào cữ để giữ góc (đặt 0 nếu cơ cấu tự hãm)
-constexpr uint16_t STEER_FULL_MS = 700;   // thời gian lái hết cỡ (lock-to-lock). ĐO LẠI trên xe thật
-constexpr float STEER_TOL = 0.08f;        // sai số vị trí coi như đã tới đích (đơn vị chuẩn hóa −1..+1)
+// Thời gian chạy full để chắc chắn chạm cữ ở hai đầu = thời gian lái hết cỡ (lock-to-lock). ĐO LẠI trên xe thật.
+// Đặt DƯ một chút cũng được (chỉ là tì thêm vào cữ); về GIỮA dùng đúng nửa giá trị này nên đo cho sát.
+constexpr uint16_t STEER_FULL_MS = 900;
 
 // ======================= LỚP AN TOÀN (mọi chế độ) =======================
 constexpr uint16_t RANGE_MAX_MM = 4000;  // không có vọng = trống

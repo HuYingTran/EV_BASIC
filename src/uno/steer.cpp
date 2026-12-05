@@ -1,22 +1,22 @@
 // Đánh lái 2 bánh trước bằng 1 DC motor qua BTS7960 #2 (RPWM = lái phải, LPWM = lái trái).
-// Cơ cấu chỉ có cữ cơ khí ở hai đầu (hết trái / hết phải), không có cảm biến góc:
-//   - Vị trí `pos_` được ước lượng bằng thời gian: xoay hết cỡ (−1..+1) mất STEER_FULL_MS.
-//     Khi chạm cữ, `pos_` bão hòa tại ±1 nên sai số không tích lũy ở hai đầu (tự hiệu chỉnh).
-//   - Về GIỮA là vị trí duy nhất không có cữ, dựa hoàn toàn vào thời gian -> đo STEER_FULL_MS cho đúng.
-// Điều khiển bang-bang 3 trạng thái: xoay về đích ở STEER_PWM_PCT, tới đích thì ghì vào cữ
-// (STEER_HOLD_PCT) nếu đích là hết trái/phải, hoặc nhả (0) nếu đích là giữa.
+// Cơ cấu chỉ có cữ cơ khí ở HAI ĐẦU (hết trái / hết phải), KHÔNG có cữ ở giữa và không có cảm biến góc.
+//
+// Chiến lược (vòng hở, theo thời gian):
+//   - Lệnh đánh HẾT LÁI (trái/phải): chạy FULL PWM về phía cữ trong trọn STEER_FULL_MS rồi mới hạ xuống
+//     STEER_HOLD_PCT để ghì giữ. Vì có cữ cơ khí, chạy dư thời gian chỉ là tì thêm vào cữ (vô hại), nên
+//     luôn chạm hết cỡ dù xuất phát từ bất kỳ vị trí nào. Đặt STEER_FULL_MS >= thời gian lock-to-lock thật.
+//   - Lệnh về GIỮA: không có cữ nên chạy ngược lại nửa hành trình (STEER_FULL_MS/2) kể từ phía đang khóa
+//     rồi dừng. Độ chính xác vị trí giữa phụ thuộc STEER_FULL_MS -> đo cho đúng. Căn thẳng bánh khi cấp nguồn.
 #include "steer.h"
 
 #include "config.h"
 
 namespace {
 
-constexpr float DT_S = CONTROL_MS / 1000.0f;
-// Tốc độ đổi vị trí (đơn vị chuẩn hóa / s): hành trình 2.0 (−1..+1) hết trong STEER_FULL_MS
-constexpr float POS_RATE = 2.0f / (STEER_FULL_MS / 1000.0f);
-
-float pos_ = 0;       // vị trí ước lượng −1..+1 (+ = phải); khởi động giả định đã căn GIỮA
-int16_t pwmOut_ = 0;  // -255..255
+int8_t tgtState = 0;   // đích hiện tại: -1 hết trái / 0 giữa / +1 hết phải
+int8_t fromSide = 0;   // đang rời khỏi phía khóa nào (-1/+1) khi về giữa; 0 = chưa biết
+uint32_t elapsed = 0;  // ms kể từ lúc đích thay đổi
+int16_t pwmOut_ = 0;   // -255..255
 
 void writeMotor(int16_t pwm) {
   pwm = constrain(pwm, -255, 255);
@@ -43,33 +43,35 @@ void steerBegin() {
 
 void steerUpdate(int16_t cmd, bool release) {
   if (release) {
-    writeMotor(0);  // nhả, không ghì vào cữ; giữ nguyên ước lượng vị trí
+    writeMotor(0);  // nhả, không ghì vào cữ; giữ nguyên trạng thái đích
     return;
   }
 
-  // Lệnh -> 1 trong 3 đích: hết phải (+1) / giữa (0) / hết trái (−1)
-  const float tgt = cmd > STEER_CMD_THRESH ? 1.0f : (cmd < -(int16_t)STEER_CMD_THRESH ? -1.0f : 0.0f);
-  const float err = tgt - pos_;
-
-  int16_t duty = 0;  // %
-  if (fabsf(err) > STEER_TOL) {
-    duty = err > 0 ? (int16_t)STEER_PWM_PCT : -(int16_t)STEER_PWM_PCT;  // xoay về phía đích
-  } else if (tgt > 0.5f) {
-    duty = (int16_t)STEER_HOLD_PCT;   // đã tới cữ phải: ghì giữ
-  } else if (tgt < -0.5f) {
-    duty = -(int16_t)STEER_HOLD_PCT;  // đã tới cữ trái: ghì giữ
-  } else {
-    duty = 0;  // ở giữa thì nhả
+  // Lệnh -> 1 trong 3 đích: hết phải (+1) / giữa (0) / hết trái (-1)
+  const int8_t tgt = cmd > STEER_CMD_THRESH ? 1 : (cmd < -(int16_t)STEER_CMD_THRESH ? -1 : 0);
+  if (tgt != tgtState) {
+    if (tgtState != 0) fromSide = tgtState;  // ghi nhớ phía khóa vừa rời (để biết chiều về giữa)
+    tgtState = tgt;
+    elapsed = 0;
+  } else if (elapsed < 60000) {
+    elapsed += CONTROL_MS;
   }
 
-  // Tích phân vị trí chỉ khi đang xoay nhanh (bỏ pha ghì để không trôi số); chạm cữ thì bão hòa ±1
-  if (duty >= (int16_t)STEER_PWM_PCT) pos_ += POS_RATE * DT_S;
-  else if (duty <= -(int16_t)STEER_PWM_PCT) pos_ -= POS_RATE * DT_S;
-  pos_ = constrain(pos_, -1.0f, 1.0f);
+  int16_t duty = 0;  // %
+  if (tgt != 0) {
+    // Đánh hết lái: chạy full về phía cữ suốt STEER_FULL_MS, sau đó ghì giữ
+    const int16_t drive = elapsed < STEER_FULL_MS ? (int16_t)STEER_PWM_PCT : (int16_t)STEER_HOLD_PCT;
+    duty = tgt > 0 ? drive : -drive;
+  } else if (fromSide != 0 && elapsed < (uint32_t)STEER_FULL_MS / 2) {
+    // Về giữa: chạy ngược phía đang khóa, đúng nửa hành trình rồi dừng
+    duty = fromSide > 0 ? -(int16_t)STEER_PWM_PCT : (int16_t)STEER_PWM_PCT;
+  } else {
+    duty = 0;  // đã ở giữa (hoặc chưa biết phía khóa): nhả
+  }
 
   writeMotor((int16_t)(duty * 2.55f));
 }
 
 int8_t steerPwmPct() { return (int32_t)pwmOut_ * 100 / 255; }
 
-int8_t steerPosPct() { return (int8_t)(pos_ * 100); }
+int8_t steerPosPct() { return (int8_t)(tgtState * 100); }  // vị trí đích thô (-100/0/+100)
