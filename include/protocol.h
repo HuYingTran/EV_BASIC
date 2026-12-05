@@ -55,7 +55,7 @@ struct __attribute__((packed)) Telem {
   uint16_t vbat_mV;
   uint8_t batPct;
   int16_t speed_mmps;   // có dấu, dương = tiến
-  int8_t pwmL, pwmR;    // % thực xuất ra driver
+  int8_t pwmL, pwmR;    // pwmL = % motor KÉO (dương = tiến), pwmR = % motor LÁI (dương = lái phải)
 };
 
 static_assert(sizeof(Cmd) <= MAX_PAYLOAD, "Cmd quá lớn");

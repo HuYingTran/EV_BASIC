@@ -1,7 +1,12 @@
 # Firmware xe điện 4WD tự tránh vật cản (ĐATN)
 
 Phần cứng: **Arduino Uno+WiFi R3 (ATmega328P + ESP8266 trên cùng một bo)**, 2 × **US-100**,
-1 × **GY-530 (VL53L0X)**, **2 × BTS7960 (IBT-2)**, 4 động cơ 390, ắc quy 12 V, mạch hạ áp 12 V → 5 V.
+1 × **GY-530 (VL53L0X)**, **2 × BTS7960 (IBT-2)**, 2 động cơ (1 KÉO 2 bánh sau, 1 ĐÁNH LÁI 2 bánh trước),
+ắc quy 12 V, mạch hạ áp 12 V → 5 V.
+
+> **Mô hình lái kiểu ô tô (Ackermann):** 1 động cơ kéo trục sau (tiến/lùi), 1 động cơ đánh lái 2 bánh trước
+> chạy đến **cữ cơ khí** (3 vị trí: hết trái / giữa / hết phải, không có cảm biến góc). Đây **không** còn là xe
+> 4WD lái vi sai (skid-steer) như bản trước; xe **không quay tại chỗ được**.
 
 Xe không có màn hình, còi, công tắc hành trình hay nút dừng khẩn cứng: mọi trạng thái hiển thị và nút
 **DỪNG KHẨN CẤP** đều nằm trên trang web điện thoại.
@@ -18,8 +23,8 @@ Cảm biến nối thẳng vào ATmega nên lệnh dừng do vật cản không 
 ```
  US-100 trái (30°)   GY-530 giữa   US-100 phải (30°)
           \              |              /
-           +------- ATmega328P ---------+---> BTS7960 #1 -> 2 động cơ trái
-           |  UART 115200 (DIP 1,2)     +---> BTS7960 #2 -> 2 động cơ phải
+           +------- ATmega328P ---------+---> BTS7960 #1 -> motor KÉO 2 bánh sau (tiến/lùi)
+           |  UART 115200 (DIP 1,2)     +---> BTS7960 #2 -> motor ĐÁNH LÁI 2 bánh trước
         ESP8266  ~~~ WiFi "EV-DATN" ~~~  Điện thoại (http://192.168.4.1)
 ```
 
@@ -35,12 +40,12 @@ dây ngoài: nó nối với ATmega qua đường UART có sẵn trên bo, bật
 | D0 (RX) | PD0 | ESP8266 TX | vào | Nối sẵn trên bo qua DIP 1. **Không cắm gì khác** |
 | D1 (TX) | PD1 | ESP8266 RX | ra | Nối sẵn trên bo qua DIP 2. **Không cắm gì khác** |
 | D4 | PD4 | R_EN + L_EN của **cả 2** BTS7960 (4 chân nối chung) | ra | Firmware giữ mức 1 |
-| D5 | PD5 / OC0B | BTS7960 **trái** RPWM | ra (PWM) | Bánh trái tiến |
-| D6 | PD6 / OC0A | BTS7960 **trái** LPWM | ra (PWM) | Bánh trái lùi |
+| D5 | PD5 / OC0B | BTS7960 **#1 (KÉO)** RPWM | ra (PWM) | Xe tiến |
+| D6 | PD6 / OC0A | BTS7960 **#1 (KÉO)** LPWM | ra (PWM) | Xe lùi |
 | D7 | PD7 | US-100 **trái** Trig/TX | ra | |
 | D8 | PB0 | US-100 **trái** Echo/RX | vào | Ngắt PCINT0 |
-| D9 | PB1 / OC1A | BTS7960 **phải** RPWM | ra (PWM) | Bánh phải tiến |
-| D10 | PB2 / OC1B | BTS7960 **phải** LPWM | ra (PWM) | Bánh phải lùi |
+| D9 | PB1 / OC1A | BTS7960 **#2 (LÁI)** RPWM | ra (PWM) | Đánh lái sang phải |
+| D10 | PB2 / OC1B | BTS7960 **#2 (LÁI)** LPWM | ra (PWM) | Đánh lái sang trái |
 | D11 | PB3 | US-100 **phải** Trig/TX | ra | |
 | D12 | PB4 | US-100 **phải** Echo/RX | vào | Ngắt PCINT0 |
 | A2 | PC2 / ADC2 | Điểm giữa cầu phân áp pin | vào (analog) | 12 V — 100 kΩ — A2 — 33 kΩ — GND |
@@ -56,21 +61,27 @@ Hai chân Echo (D8, D12) phải cùng thuộc cổng B (D8..D13) vì dùng chung
 
 ### Theo từng module
 
-**BTS7960 #1 – cặp bánh TRÁI**
+**BTS7960 #1 – motor KÉO 2 bánh sau**
 
 | Chân module | Nối tới |
 |---|---|
-| RPWM | D5 |
-| LPWM | D6 |
-| R_EN, L_EN | D4 (chung với module phải) |
+| RPWM | D5 (xe tiến) |
+| LPWM | D6 (xe lùi) |
+| R_EN, L_EN | D4 (chung với module lái) |
 | R_IS, L_IS | Để hở |
 | VCC / GND | 5V / GND của Uno |
 | B+ / B− | +12 V (sau cầu chì) / −12 V |
-| M+ / M− | 2 động cơ bên trái mắc nối tiếp |
+| M+ / M− | Động cơ kéo trục sau |
 
-**BTS7960 #2 – cặp bánh PHẢI**: giống hệt, chỉ khác RPWM → **D9**, LPWM → **D10**.
+**BTS7960 #2 – motor ĐÁNH LÁI 2 bánh trước**: giống hệt, chỉ khác RPWM → **D9** (lái phải), LPWM → **D10** (lái trái),
+M+ / M− nối động cơ lái của cơ cấu đánh lái 2 bánh trước.
 
-Nếu xe tiến mà một bên quay lùi: đảo hai dây M+ / M− của bên đó (không cần sửa code).
+- Nếu **xe tiến mà lại chạy lùi**: đảo hai dây M+ / M− của module **KÉO**.
+- Nếu **đánh lái ngược chiều** (lệnh lái phải mà bánh quẹo trái): đảo hai dây M+ / M− của module **LÁI**.
+
+**Cơ cấu lái cần có cữ cơ khí ở hai đầu** (hết trái, hết phải) để động cơ lái tì vào; không có cảm biến góc.
+Firmware ước lượng vị trí lái bằng thời gian và tự hiệu chỉnh mỗi khi chạm cữ. **Căn thẳng bánh trước trước khi
+cấp nguồn** (firmware giả định khởi động ở vị trí giữa). Thời gian lái hết cỡ chỉnh ở `STEER_FULL_MS`.
 
 **US-100 trái / phải** (rút jumper ở mặt sau để chạy chế độ xung Trig/Echo)
 
@@ -177,10 +188,13 @@ Muốn xem log UART của một chip: dùng DIP nạp của chip đó và chạy
 ## Cách xe vận hành
 
 - **DỪNG**: dừng có kiểm soát; đồng thời mở khóa sau sự cố.
-- **LÁI TAY**: joystick trên web (thay remote). Lớp an toàn vẫn chạy: không cho tiến khi vật cản ≤ 0,4 m.
-- **TỰ HÀNH**: lệnh 36 % (~0,53 m/s). Đi thẳng, lách khi có vật bên hông; phía trước bị chặn hoặc một bên sát vật thì
-  quay tại chỗ về phía trống hơn; phía trước hoặc cả hai bên quá gần thì lùi 29 % trong 2 s rồi quay; thử 3 lần
-  không thoát thì dừng và báo **KẸT**. Chạm joystick trong lúc tự hành thì remote ghi đè ngay.
+- **LÁI TAY**: hai cụm nút tách riêng cho hai động cơ (thay remote). Cụm **KÉO**: giữ **TIẾN**/**LÙI** thì chạy,
+  nhả tay là dừng (dead-man); cụm **LÁI**: ba nút **TRÁI / GIỮA / PHẢI** chốt vị trí (đúng cơ cấu lái 3 vị trí).
+  Lớp an toàn vẫn chạy: không cho tiến khi vật cản ≤ 0,4 m.
+- **TỰ HÀNH**: lệnh 36 % (~0,53 m/s). Đi thẳng, đánh lái né khi có vật bên hông. Xe **không quay tại chỗ được**
+  nên khi phía trước bị chặn thì **lùi lấy chỗ (29 % trong 2 s) rồi vừa tiến chậm vừa đánh hết lái** về phía
+  trống hơn (kiểu quay đầu nhiều lượt); thử 3 lần không thoát thì dừng và báo **KẸT**. Chạm joystick trong lúc
+  tự hành thì remote ghi đè ngay.
 - **DỪNG KHẨN CẤP** (nút trên web) hoặc mất liên lạc > 300 ms: xe hãm và **khóa**;
   phải bấm DỪNG rồi chọn lại chế độ mới chạy tiếp.
 
@@ -188,15 +202,21 @@ Lớp an toàn (mọi chế độ): `v_đặt = min(v_lệnh, √(2·a_h·(d −
 cách giữa bị chặn trên ở `TOF_SURE_MM` = 0,8 m (VL53L0X chỉ thấy vật tối màu ở ~0,8 m). Hệ quả: tốc độ tiến
 tối đa ~30 % (~0,45 m/s). Thêm giới hạn TTC = d / v ≥ 1,5 s. Lùi tối đa 22 % (~0,33 m/s) vì không có cảm biến phía sau.
 
-Điều khiển động cơ (`drive.cpp`, vòng hở, không dùng encoder): bù vùng chết (`PWM_MIN_PCT`), tốc độ ước lượng theo mô hình bậc nhất
+Điều khiển motor KÉO (`drive.cpp`, vòng hở, không dùng encoder): bù vùng chết (`PWM_MIN_PCT`), tốc độ ước lượng theo mô hình bậc nhất
 (`TAU_S`), lệnh nhỏ hơn tốc độ ước lượng quá 5 % thì hãm động năng (PWM = 0). Lý do và kiểm chứng: Chương 2 và 5
 của quyển đồ án, mô phỏng ở `../do_an_src/mo_phong.py`.
+
+Điều khiển motor LÁI (`steer.cpp`, bang-bang 3 vị trí, không cảm biến góc): quy lệnh lái về 1 trong 3 đích (hết trái /
+giữa / hết phải); xoay về đích ở `STEER_PWM_PCT`, tới cữ thì ghì giữ ở `STEER_HOLD_PCT` (đặt 0 nếu cơ cấu tự hãm).
+Vị trí lái ước lượng bằng thời gian (`STEER_FULL_MS`) và tự hiệu chỉnh khi chạm cữ ở hai đầu.
 
 ## Tham số cần chỉnh (`src/uno/config.h`)
 
 Các giá trị hiện tại lấy từ mô hình với tham số động cơ **giả định**; đo xe thật (phụ lục A4 của quyển) rồi sửa:
 
-- `VMAX_MMPS`, `PWM_MIN_PCT`, `TAU_S`: tốc độ ở 100 %, độ rộng xung bắt đầu lăn, hằng số thời gian.
+- `VMAX_MMPS`, `PWM_MIN_PCT`, `TAU_S`: tốc độ ở 100 %, độ rộng xung bắt đầu lăn, hằng số thời gian (motor kéo).
+- `STEER_FULL_MS`: thời gian đánh lái hết cỡ (lock-to-lock) — đo bằng đồng hồ bấm giây trên xe thật, quyết định
+  độ chính xác khi lái về **giữa**. `STEER_PWM_PCT` / `STEER_HOLD_PCT`: lực xoay và lực ghì giữ của motor lái.
 - `TOF_SURE_MM`: nâng lên nếu sân thử chỉ có vật sáng màu (xe chạy nhanh hơn, kém an toàn với vật tối).
 - `VBAT_EMPTY_MV / VBAT_FULL_MV`: ắc quy chì 12 V, đo lúc nghỉ.
 - Khoảng cách `D_*`: chỉnh sau thử nghiệm vật cản tĩnh.
@@ -206,10 +226,11 @@ Các giá trị hiện tại lấy từ mô hình với tham số động cơ **
 ```
 include/protocol.h     Khung UART dùng chung 2 chip (0xAA, LEN, TYPE, PAYLOAD, XOR)
 src/uno/config.h       Gán chân GPIO và mọi tham số
-src/uno/main.cpp       Vòng 20 ms: ưu tiên an toàn -> chế độ -> giới hạn tốc độ -> trộn vi sai
+src/uno/main.cpp       Vòng 20 ms: ưu tiên an toàn -> chế độ -> giới hạn tốc độ -> tách lệnh KÉO và LÁI
 src/uno/sensors.cpp    US-100 qua ngắt PCINT (không chặn), lọc trung vị; VL53L0X đọc không chặn; pin
-src/uno/avoid.cpp      Thuật toán tránh vật cản 3 sector (máy trạng thái Cruise/Backup/Turn/Stuck)
-src/uno/drive.cpp      2 × BTS7960 (PWM ở RPWM/LPWM), bù vùng chết, ước lượng tốc độ, hãm
+src/uno/avoid.cpp      Thuật toán tránh vật cản 3 sector kiểu ô tô (máy trạng thái Cruise/Backup/Pull/Stuck)
+src/uno/drive.cpp      Motor KÉO qua BTS7960 #1 (PWM ở RPWM/LPWM), bù vùng chết, ước lượng tốc độ, hãm
+src/uno/steer.cpp      Motor LÁI qua BTS7960 #2, bang-bang 3 vị trí tới cữ cơ khí, ước lượng vị trí theo thời gian
 src/esp/main.cpp       WiFi AP, HTTP, WebSocket, cầu nối UART, watchdog trình duyệt 500 ms
 src/esp/web_page.h     Giao diện remote + hiển thị trên điện thoại
 arduino/uno/           Sketch Arduino IDE cho ATmega328P (sao chép tự động từ src/uno)

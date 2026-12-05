@@ -5,14 +5,14 @@
 
 // ======================= GÁN CHÂN (Uno+WiFi R3) =======================
 // D0/D1: UART nối ESP8266 qua DIP 1,2 = ON, không dùng cho việc khác.
-// 2 module BTS7960 (IBT-2): module 1 lái cặp bánh trái, module 2 lái cặp bánh phải.
+// 2 module BTS7960 (IBT-2): #1 KÉO 2 bánh sau (tiến/lùi), #2 ĐÁNH LÁI 2 bánh trước (DC motor + cữ cơ khí).
 // Băm xung ở RPWM/LPWM, giữ R_EN = L_EN = 1: pha nghỉ của xung bật cả hai khóa dưới,
 // nối ngắn động cơ, nên giảm xung là động cơ được hãm động năng thay vì trôi tự do.
-constexpr uint8_t PIN_MOTOR_EN = 4;    // R_EN + L_EN của cả 2 module, nối chung vào D4
-constexpr uint8_t PIN_L_IN1 = 5;       // module trái RPWM - trái tiến
-constexpr uint8_t PIN_L_IN2 = 6;       // module trái LPWM - trái lùi
-constexpr uint8_t PIN_R_IN3 = 9;       // module phải RPWM - phải tiến
-constexpr uint8_t PIN_R_IN4 = 10;      // module phải LPWM - phải lùi
+constexpr uint8_t PIN_MOTOR_EN = 4;      // R_EN + L_EN của cả 2 module, nối chung vào D4
+constexpr uint8_t PIN_DRIVE_RPWM = 5;    // BTS7960 #1 (motor KÉO 2 bánh sau): RPWM - tiến
+constexpr uint8_t PIN_DRIVE_LPWM = 6;    // BTS7960 #1: LPWM - lùi
+constexpr uint8_t PIN_STEER_RPWM = 9;    // BTS7960 #2 (motor LÁI 2 bánh trước): RPWM - lái phải
+constexpr uint8_t PIN_STEER_LPWM = 10;   // BTS7960 #2: LPWM - lái trái
 constexpr uint8_t PIN_US_L_TRIG = 7;   // US-100 trái: Trig/TX
 constexpr uint8_t PIN_US_L_ECHO = 8;   // US-100 trái: Echo/RX (PB0)
 constexpr uint8_t PIN_US_R_TRIG = 11;  // US-100 phải: Trig/TX
@@ -36,9 +36,18 @@ constexpr uint16_t TELEM_MS = 100;        // gửi trạng thái sang ESP8266
 constexpr uint16_t LINK_TIMEOUT_MS = 300; // mất lệnh quá thời gian này thì dừng
 constexpr uint16_t US_PERIOD_MS = 30;     // kích luân phiên 2 US-100, mỗi cái 60 ms/lần
 
-// ======================= TRUYỀN ĐỘNG =======================
+// ======================= TRUYỀN ĐỘNG (motor KÉO) =======================
 constexpr uint8_t REVERSE_MAX_PCT = 22;     // không có cảm biến sau nên lùi chậm (~0,33 m/s)
 constexpr uint8_t STICK_DEADBAND = 8;       // %, dưới ngưỡng coi như không chạm joystick
+
+// ======================= ĐÁNH LÁI (motor LÁI, 3 vị trí: hết trái / giữa / hết phải) =======================
+// Không có cảm biến góc: ước lượng vị trí bằng thời gian, tới cữ cơ khí thì bão hòa (tự hiệu chỉnh ở hai đầu).
+// Căn thẳng bánh trước trước khi cấp nguồn (firmware giả định khởi động ở vị trí GIỮA).
+constexpr uint8_t STEER_CMD_THRESH = 25;  // |steer| dưới ngưỡng này coi như lệnh về GIỮA
+constexpr uint8_t STEER_PWM_PCT = 80;     // duty khi đang xoay cơ cấu lái
+constexpr uint8_t STEER_HOLD_PCT = 20;    // duty ghì ép vào cữ để giữ góc (đặt 0 nếu cơ cấu tự hãm)
+constexpr uint16_t STEER_FULL_MS = 700;   // thời gian lái hết cỡ (lock-to-lock). ĐO LẠI trên xe thật
+constexpr float STEER_TOL = 0.08f;        // sai số vị trí coi như đã tới đích (đơn vị chuẩn hóa −1..+1)
 
 // ======================= LỚP AN TOÀN (mọi chế độ) =======================
 constexpr uint16_t RANGE_MAX_MM = 4000;  // không có vọng = trống
@@ -54,15 +63,15 @@ constexpr uint16_t TTC_MIN_MS = 1500;    // TTC = d / v nhỏ hơn thì giới h
 // Các mức % dưới đây là % của VMAX_MMPS (đã bù vùng chết nên tốc độ tỉ lệ với %)
 constexpr uint8_t AUTO_MAX_PCT = 36;        // ~0,53 m/s (~1,9 km/h)
 constexpr uint8_t AUTO_CRUISE_PCT = 36;
-constexpr uint8_t AUTO_TURN_PCT = 33;       // quay tại chỗ (lái vi sai)
-constexpr uint8_t AUTO_SIDE_TURN_MAX = 29;  // lách nhẹ khi có vật hai bên
+constexpr uint8_t AUTO_PULL_PCT = 33;       // tốc độ tiến khi vừa tiến vừa đánh lái thoát (xe không quay tại chỗ được)
+constexpr uint8_t AUTO_STEER_PCT = 100;     // lệnh lái tự hành: đánh hết lái (chỉ có 3 vị trí)
 constexpr uint8_t BACKUP_PCT = 29;          // ~0,43 m/s
 constexpr uint16_t D_BACKUP_MM = 350;  // gần hơn -> lùi
-constexpr uint16_t D_BLOCK_MM = 700;   // phía trước bị chặn -> quay tìm hướng
+constexpr uint16_t D_BLOCK_MM = 700;   // phía trước bị chặn -> lùi rồi đánh lái thoát
 constexpr uint16_t D_CLEAR_MM = 1000;  // hướng được coi là trống
-constexpr uint16_t D_SIDE_MM = 900;    // vật bên hông gần hơn -> lách
+constexpr uint16_t D_SIDE_MM = 900;    // vật bên hông gần hơn -> đánh lái né
 constexpr uint16_t BACKUP_MS = 2000;   // xe có quán tính lớn (τ ≈ 3,9 s): lùi ngắn hơn gần như không dịch chuyển
-constexpr uint16_t TURN_MAX_MS = 3000;
+constexpr uint16_t TURN_MAX_MS = 3000; // thời gian tối đa cho một lượt vừa tiến vừa đánh lái thoát
 constexpr uint8_t MAX_RETRIES = 3;     // quá số lần thì dừng hẳn, báo kẹt
 
 // ======================= PIN =======================

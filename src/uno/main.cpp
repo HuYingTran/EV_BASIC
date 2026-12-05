@@ -10,6 +10,7 @@
 #include "drive.h"
 #include "protocol.h"
 #include "sensors.h"
+#include "steer.h"
 
 namespace {
 
@@ -79,34 +80,29 @@ void control(uint32_t now) {
     activeMode = mode;
   }
 
-  int16_t v = 0, turn = 0;
+  int16_t v = 0, steer = 0;
   const bool stickActive = abs(cmd.throttle) > STICK_DEADBAND || abs(cmd.steer) > STICK_DEADBAND;
   if (mode == MODE_MANUAL || (mode == MODE_AUTO && stickActive)) {
     // Remote luôn thắng lệnh tự động
     v = cmd.throttle;
-    turn = cmd.steer;
+    steer = cmd.steer;
     if (mode == MODE_AUTO) flags |= F_OVERRIDE;
   } else if (mode == MODE_AUTO) {
     const Motion m = avoidStep(r, now);
     v = min(m.v, (int16_t)AUTO_MAX_PCT);
-    turn = m.turn;
+    steer = m.steer;
     if (avoidStuck()) flags |= F_STUCK;
   }
 
+  // vmax chỉ giới hạn tốc độ KÉO, không giới hạn góc lái
   const uint8_t vmax = constrain(cmd.vmax, 10, 100);
   v = v * vmax / 100;
-  turn = turn * vmax / 100;
   v = limitForward(v, r);
   v = max(v, -(int16_t)REVERSE_MAX_PCT);
 
-  // Lái vi sai: trái = v + rẽ, phải = v − rẽ; chia tỉ lệ nếu vượt 100 %
-  int16_t left = v + turn, right = v - turn;
-  const int16_t peak = max(abs(left), abs(right));
-  if (peak > 100) {
-    left = (int32_t)left * 100 / peak;
-    right = (int32_t)right * 100 / peak;
-  }
-  driveUpdate(left, right, estop);
+  // Xe kiểu ô tô: 1 motor kéo 2 bánh sau + 1 motor đánh lái 2 bánh trước (độc lập, không trộn vi sai)
+  driveUpdate(v, estop);
+  steerUpdate(steer, estop);  // estop -> nhả motor lái, giữ nguyên vị trí hiện tại
 }
 
 Telem buildTelem() {
@@ -120,8 +116,8 @@ Telem buildTelem() {
   t.vbat_mV = batteryMv();
   t.batPct = batteryPct(t.vbat_mV);
   t.speed_mmps = driveSpeedMmps();
-  t.pwmL = drivePwmPct(0);
-  t.pwmR = drivePwmPct(1);
+  t.pwmL = drivePwmPct();   // PWM motor KÉO (dương = tiến)
+  t.pwmR = steerPwmPct();   // PWM motor LÁI (dương = đang lái phải)
   return t;
 }
 
@@ -130,6 +126,7 @@ Telem buildTelem() {
 void setup() {
   Serial.begin(115200);
   driveBegin();
+  steerBegin();
   sensorsBegin();
 }
 

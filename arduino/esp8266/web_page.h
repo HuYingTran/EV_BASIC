@@ -25,8 +25,10 @@ button.on{background:var(--acc)}
 #stop{background:var(--bad)}
 #es{background:#5a1d1b;padding:18px}
 #es.on{background:var(--bad);outline:3px solid #fff}
-#pad{position:relative;width:240px;height:240px;margin:4px auto;border-radius:50%;background:var(--card);border:2px solid var(--line);touch-action:none}
-#knob{position:absolute;width:80px;height:80px;border-radius:50%;background:var(--acc);left:78px;top:78px}
+.drvcol{display:grid;gap:8px;margin-top:6px}
+.steerbtns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
+.big{padding:22px 6px;font-size:17px;touch-action:none}
+.big:active{filter:brightness(1.35)}
 input[type=range]{width:100%}
 </style></head><body><main>
 <div class="row">
@@ -45,7 +47,19 @@ input[type=range]{width:100%}
  <button id="b2" onclick="setMode(2)">TỰ HÀNH</button>
  <button id="stop" onclick="setMode(0)">DỪNG</button>
 </div>
-<div id="pad"><div id="knob"></div></div>
+<div class="card"><div class="lbl">Động cơ KÉO (2 bánh sau) — giữ để chạy, nhả là dừng</div>
+ <div class="drvcol">
+  <button id="fwd" class="big">▲ TIẾN</button>
+  <button id="rev" class="big">▼ LÙI</button>
+ </div>
+</div>
+<div class="card"><div class="lbl">Động cơ LÁI (2 bánh trước)</div>
+ <div class="steerbtns">
+  <button id="sl" class="big">◀ TRÁI</button>
+  <button id="sc" class="big on">GIỮA</button>
+  <button id="sr" class="big">PHẢI ▶</button>
+ </div>
+</div>
 <div class="card"><span class="lbl">Tốc độ tối đa: <b id="vmv">60</b> %</span>
  <input id="vm" type="range" min="10" max="100" value="60"></div>
 <button id="es">DỪNG KHẨN CẤP</button>
@@ -67,10 +81,10 @@ setInterval(()=>{
  if(ws.readyState===1)ws.send(`C,${mode},${thr},${st},${vmax},${es}`);
  if(Date.now()-last>1000){$('lk').textContent='Mất WiFi';$('warn').textContent='Mất kết nối với xe';$('warn').style.background='var(--warn)'}
 },100);
-function setMode(m){mode=m;if(m===0){es=0;$('es').classList.remove('on')}paint()}
+function setMode(m){mode=m;thr=0;setSteer(0,$('sc'));if(m===0){es=0;$('es').classList.remove('on')}paint()}
 function paint(){$('b1').classList.toggle('on',mode===1);$('b2').classList.toggle('on',mode===2)}
 $('vm').oninput=e=>{vmax=+e.target.value;$('vmv').textContent=vmax};
-$('es').onclick=()=>{es=es?0:1;$('es').classList.toggle('on',!!es);if(es)mode=0;paint()};
+$('es').onclick=()=>{es=es?0:1;$('es').classList.toggle('on',!!es);if(es){mode=0;thr=0;setSteer(0,$('sc'))}paint()};
 function bar(k,d){
  $('d'+k).textContent=d>=4000?'>4000':d;
  const b=$('b'+k);b.style.height=Math.max(4,Math.min(d,2000)/2000*80)+'px';
@@ -86,15 +100,17 @@ function show(t){
  const el=$('warn');el.textContent=w?w[1]:'Bình thường';
  el.style.background=w?(w[2]==='bad'?'var(--bad)':'var(--warn)'):'var(--card)';
 }
-const pad=$('pad'),knob=$('knob');let act=false;
-function mv(e){
- const r=pad.getBoundingClientRect(),R=r.width/2,m=R-40;
- let x=e.clientX-r.left-R,y=e.clientY-r.top-R;const d=Math.hypot(x,y);
- if(d>m){x*=m/d;y*=m/d}
- knob.style.left=(x+R-40-2)+'px';knob.style.top=(y+R-40-2)+'px';
- st=Math.round(x/m*100);thr=Math.round(-y/m*100);
+// Motor KÉO: nút giữ (dead-man) — giữ thì chạy, nhả hoặc bị gián đoạn thì về 0 (dừng)
+function hold(btn,val){
+ const up=()=>{thr=0;btn.classList.remove('on')};
+ btn.addEventListener('pointerdown',e=>{btn.setPointerCapture(e.pointerId);thr=val;btn.classList.add('on')});
+ btn.addEventListener('pointerup',up);
+ btn.addEventListener('pointercancel',up);
 }
-pad.onpointerdown=e=>{act=true;pad.setPointerCapture(e.pointerId);mv(e)};
-pad.onpointermove=e=>{if(act)mv(e)};
-pad.onpointerup=pad.onpointercancel=()=>{act=false;thr=st=0;knob.style.left=knob.style.top='78px'};
+hold($('fwd'),100);hold($('rev'),-100);
+// Motor LÁI: 3 vị trí chốt (trái / giữa / phải), bấm là giữ nguyên tới khi chọn nút khác
+function setSteer(v,btn){st=v;[$('sl'),$('sc'),$('sr')].forEach(b=>b.classList.remove('on'));btn.classList.add('on')}
+$('sl').onclick=()=>setSteer(-100,$('sl'));
+$('sc').onclick=()=>setSteer(0,$('sc'));
+$('sr').onclick=()=>setSteer(100,$('sr'));
 </script></body></html>)HTML";
